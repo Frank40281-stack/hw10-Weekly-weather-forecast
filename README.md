@@ -1,5 +1,6 @@
 # L'Air de Taiwan | 氣象與風場探索 🌬️
 
+👉 **[點此觀看 Live Demo (即時互動版)](https://Frank40281-stack.github.io/hw10-Weekly-weather-forecast/)**
 L'Air de Taiwan 是一個結合「台灣中央氣象署 (CWA) 開放資料」與「全球 Windy 風場動態圖」的精美天氣儀表板。它打破了傳統天氣網站生硬的介面，以日系雜誌排版的視覺美學，為使用者提供一週天氣預報與直覺的空間資訊互動。
 
 ## ✨ 核心特色
