@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>L'Air de Taiwan | 氣象與風場探索</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400&family=Noto+Serif+TC:wght@300;400;600&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #FBFBF9;
+            --text-color: #2C2C2C;
+            --accent-max: #BCA3A3;
+            --accent-min: #7B9095;
+            --accent-border: #D2C4B7;
+            --card-bg: #FFFFFF;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Inter', 'Noto Serif TC', serif;
+            margin: 0;
+            padding: 0;
+            line-height: 1.6;
+            overflow: hidden; /* 隱藏全域滾動，採用區塊內部滾動 */
+        }
+
+        /* 頂部導航列 */
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 40px;
+            background-color: var(--card-bg);
+            box-shadow: 0 2px 20px rgba(0,0,0,0.03);
+            z-index: 100;
+            position: relative;
+        }
+
+        .brand h1 {
+            font-family: 'Cormorant Garamond', 'Noto Serif TC', serif;
+            font-size: 2rem;
+            margin: 0;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+        .brand p {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.75rem;
+            margin: 0;
+            color: #8C8C8C;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .controls input[type="password"], .controls select {
+            padding: 8px 16px;
+            border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 8px;
+            font-family: 'Inter', 'Noto Serif TC', serif;
+            font-size: 0.95rem;
+            outline: none;
+            transition: all 0.3s ease;
+            background-color: var(--bg-color);
+        }
+
+        .controls input[type="password"]:focus, .controls select:focus {
+            border-color: var(--accent-min);
+            box-shadow: 0 0 0 3px rgba(123, 144, 149, 0.1);
+        }
+
+        .controls button {
+            padding: 8px 24px;
+            background-color: var(--text-color);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+
+        .controls button:hover {
+            background-color: #444;
+        }
+
+        /* 雙欄主版面 */
+        .dashboard-container {
+            display: flex;
+            height: calc(100vh - 75px); /* 扣除 navbar 高度 */
+            width: 100vw;
+        }
+
+        /* 左側：Windy Map */
+        .map-section {
+            flex: 6; /* 佔比 60% */
+            position: relative;
+            background-color: #e0e0e0;
+        }
+
+        #windy-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        /* 右側：天氣儀表板 */
+        .info-section {
+            flex: 4; /* 佔比 40% */
+            padding: 30px 40px;
+            overflow-y: auto;
+            background-color: var(--bg-color);
+            position: relative;
+            scrollbar-width: thin;
+            scrollbar-color: var(--accent-border) transparent;
+        }
+
+        .info-section::-webkit-scrollbar {
+            width: 6px;
+        }
+        .info-section::-webkit-scrollbar-thumb {
+            background-color: var(--accent-border);
+            border-radius: 10px;
+        }
+
+        /* 載入中遮罩 */
+        #loadingOverlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(251, 251, 249, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            font-size: 1.2rem;
+            color: var(--accent-min);
+            font-weight: 600;
+            display: none;
+        }
+
+        /* 縣市標題大字 */
+        .county-header {
+            margin-bottom: 25px;
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+            padding-bottom: 15px;
+        }
+        .county-header h2 {
+            font-family: 'Noto Serif TC', serif;
+            font-size: 2.8rem;
+            font-weight: 600;
+            margin: 0 0 5px 0;
+            letter-spacing: 2px;
+        }
+        .county-header p {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 1.2rem;
+            font-style: italic;
+            color: #8C8C8C;
+            margin: 0;
+            letter-spacing: 1px;
+        }
+
+        /* 圖表容器 */
+        .chart-container {
+            width: 100%;
+            height: 250px;
+            margin-bottom: 30px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.02);
+            box-sizing: border-box;
+        }
+
+        /* 區塊標題 */
+        .section-title {
+            font-family: 'Noto Serif TC', serif;
+            font-size: 1.2rem;
+            color: var(--text-color);
+            margin: 0 0 20px 0;
+            font-weight: 600;
+            border-left: 3px solid var(--accent-border);
+            padding-left: 12px;
+        }
+
+        /* 預報卡片列表 */
+        .forecast-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            padding-bottom: 30px;
+        }
+
+        /* 單張美學氣象卡片 */
+        .weather-card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px 25px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+            border: 1px solid rgba(0,0,0,0.01);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .weather-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.06);
+        }
+
+        .card-left {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .card-time {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.8rem;
+            color: #A0A0A0;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        .card-wx {
+            font-family: 'Noto Serif TC', serif;
+            font-size: 1.2rem;
+            color: var(--text-color);
+            font-weight: 600;
+        }
+        .card-desc {
+            font-family: 'Noto Serif TC', serif;
+            font-size: 0.85rem;
+            color: #8C8C8C;
+            font-weight: 300;
+        }
+        .card-right {
+            text-align: right;
+        }
+        .card-temp {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 2.2rem;
+            font-weight: 300;
+            color: var(--text-color);
+            line-height: 1;
+        }
+
+        /* 提示字眼 */
+        .empty-state {
+            text-align: center;
+            color: #A0A0A0;
+            margin-top: 50px;
+            font-size: 1.1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar">
+        <div class="brand">
+            <h1>L'Air de Taiwan</h1>
+            <p>Interactive Weather & Wind</p>
+        </div>
+        <div class="controls">
+            <select id="countySelect">
+                <!-- 選項由 JS 動態生成 -->
+            </select>
+        </div>
+    </nav>
+
+    <div class="dashboard-container">
+        <!-- 左側：Windy 地圖 -->
+        <div class="map-section">
+            <iframe 
+                id="windy-iframe" 
+                src="https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=7&overlay=wind&product=ecmwf&level=surface&lat=23.8&lon=120.95" 
+                frameborder="0">
+            </iframe>
+        </div>
+
+        <!-- 右側：資料儀表板 -->
+        <div class="info-section">
+            <div id="loadingOverlay">微風帶來最新的氣象資訊...</div>
+            
+            <div id="mainContent" style="display: none;">
+                <div class="county-header">
+                    <h2 id="displayCountyName">臺中市</h2>
+                    <p id="displayCountyEn">Taichung City</p>
+                </div>
+
+                <div class="chart-container">
+                    <canvas id="tempChart"></canvas>
+                </div>
+
+                <div class="section-title">未來一週絮語</div>
+                <div class="forecast-list" id="cardsContainer">
+                    <!-- 卡片由 JS 動態生成 -->
+                </div>
+            </div>
+
+            <div id="emptyState" class="empty-state">
+                暫無資料。
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const DATA_ID = "F-C0032-005";
+        let weatherRecords = [];
+        let myChart = null;
+
+        const TAIWAN_COUNTIES = {
+            "臺北市": [25.0330, 121.5654], "新北市": [25.0117, 121.4659],
+            "桃園市": [24.9936, 121.3010], "臺中市": [24.1477, 120.6736],
+            "臺南市": [22.9997, 120.2270], "高雄市": [22.6273, 120.3014],
+            "基隆市": [25.1283, 121.7419], "新竹市": [24.8138, 120.9675],
+            "新竹縣": [24.8383, 121.0177], "苗栗縣": [24.5649, 120.8207],
+            "彰化縣": [24.0517, 120.5161], "南投縣": [23.9155, 120.6871],
+            "雲林縣": [23.7092, 120.4313], "嘉義市": [23.4755, 120.4473],
+            "嘉義縣": [23.4518, 120.2554], "屏東縣": [22.6761, 120.4885],
+            "宜蘭縣": [24.7021, 121.7377], "花蓮縣": [23.9769, 121.6044],
+            "臺東縣": [22.7972, 121.1159], "澎湖縣": [23.5711, 119.5793],
+            "金門縣": [24.4497, 118.3768], "連江縣": [26.1519, 119.9300]
+        };
+
+        const COUNTY_EN = {
+            "臺北市": "Taipei City", "新北市": "New Taipei City", "桃園市": "Taoyuan City",
+            "臺中市": "Taichung City", "臺南市": "Tainan City", "高雄市": "Kaohsiung City",
+            "基隆市": "Keelung City", "新竹市": "Hsinchu City", "新竹縣": "Hsinchu County",
+            "苗栗縣": "Miaoli County", "彰化縣": "Changhua County", "南投縣": "Nantou County",
+            "雲林縣": "Yunlin County", "嘉義市": "Chiayi City", "嘉義縣": "Chiayi County",
+            "屏東縣": "Pingtung County", "宜蘭縣": "Yilan County", "花蓮縣": "Hualien County",
+            "臺東縣": "Taitung County", "澎湖縣": "Penghu County", "金門縣": "Kinmen County",
+            "連江縣": "Lienchiang County"
+        };
+
+        // 初始化選單
+        const select = document.getElementById('countySelect');
+        for (const county in TAIWAN_COUNTIES) {
+            const opt = document.createElement('option');
+            opt.value = county;
+            opt.innerText = county;
+            if (county === "臺中市") opt.selected = true;
+            select.appendChild(opt);
+        }
+
+        // 內建 API Key
+        const API_KEY = "CWA-A4579571-9F6F-4DCC-AEF8-FA9F928F33D0";
+
+        // 綁定事件
+        select.addEventListener('change', updateDisplay);
+        
+        // 頁面載入後自動獲取資料
+        window.addEventListener('DOMContentLoaded', () => {
+            fetchData();
+        });
+
+        function getPoeticDesc(wx) {
+            if (wx.includes("晴") && !wx.includes("雲") && !wx.includes("雨")) return "陽光傾瀉，萬物明朗";
+            if (wx.includes("多雲") && wx.includes("晴") && !wx.includes("雨")) return "雲影交錯，日光微透";
+            if (wx.includes("多雲") && !wx.includes("雨")) return "天色柔和，微風徐徐";
+            if (wx.includes("陰") && !wx.includes("雨")) return "靜謐沈穩，適合沈思";
+            if (wx.includes("雨") && !wx.includes("雷")) return "雨絲如詩，洗滌塵埃";
+            if (wx.includes("雷")) return "雷聲隱隱，雨水傾盆";
+            if (wx.includes("雪")) return "雪花紛飛，銀裝素裹";
+            return "氣象萬千，感受自然";
+        }
+
+        async function fetchData() {
+            const url = `https://opendata.cwa.gov.tw/fileapi/v1/opendataapi/${DATA_ID}?Authorization=${API_KEY}&format=JSON`;
+            
+            document.getElementById('loadingOverlay').style.display = 'flex';
+            document.getElementById('emptyState').style.display = 'none';
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP 錯誤狀態碼: ${response.status}`);
+                
+                const data = await response.json();
+                const locations = data.cwaopendata.dataset.location;
+                weatherRecords = [];
+
+                locations.forEach(loc => {
+                    const locationName = loc.locationName;
+                    const elements = loc.weatherElement;
+                    const forecastDict = {};
+
+                    elements.forEach(element => {
+                        const elemName = element.elementName;
+                        if (!["Wx", "MaxT", "MinT"].includes(elemName)) return;
+
+                        element.time.forEach(timeBlock => {
+                            const start = timeBlock.startTime;
+                            const end = timeBlock.endTime;
+                            const value = timeBlock.parameter.parameterName;
+
+                            const key = `${start}_${end}`;
+                            if (!forecastDict[key]) forecastDict[key] = { start, end };
+                            forecastDict[key][elemName] = value;
+                        });
+                    });
+
+                    Object.values(forecastDict).forEach(item => {
+                        const tStr = item.start.split('+')[0];
+                        const startDt = new Date(tStr);
+                        
+                        // 計算相對天數以提供口語描述
+                        const today = new Date();
+                        today.setHours(0,0,0,0);
+                        const targetDay = new Date(startDt);
+                        targetDay.setHours(0,0,0,0);
+                        const deltaDays = Math.round((targetDay - today) / (1000 * 60 * 60 * 24));
+                        
+                        let dayPrefix = "";
+                        if (deltaDays === 0) dayPrefix = "今日";
+                        else if (deltaDays === 1) dayPrefix = "明日";
+                        else if (deltaDays === 2) dayPrefix = "後天";
+                        else dayPrefix = `${(startDt.getMonth()+1).toString().padStart(2,'0')}/${startDt.getDate().toString().padStart(2,'0')}`;
+
+                        const hour = startDt.getHours();
+                        const period = (hour >= 6 && hour < 18) ? "白天" : "夜晚";
+
+                        weatherRecords.push({
+                            county: locationName,
+                            timeLabel: `${dayPrefix} ${period}`,
+                            fullTime: startDt.getTime(),
+                            wx: item.Wx || "",
+                            minT: parseInt(item.MinT || 0),
+                            maxT: parseInt(item.MaxT || 0)
+                        });
+                    });
+                });
+
+                weatherRecords.sort((a, b) => a.fullTime - b.fullTime);
+
+                document.getElementById('countySelect').style.display = 'inline-block';
+                document.getElementById('mainContent').style.display = 'block';
+                updateDisplay();
+
+            } catch (error) {
+                console.error(error);
+                alert(`獲取資料失敗：${error.message}`);
+                document.getElementById('emptyState').style.display = 'block';
+            } finally {
+                document.getElementById('loadingOverlay').style.display = 'none';
+            }
+        }
+
+        function updateDisplay() {
+            const selectedCounty = select.value;
+            document.getElementById('displayCountyName').innerText = selectedCounty;
+            document.getElementById('displayCountyEn').innerText = COUNTY_EN[selectedCounty] || "Taiwan";
+
+            // 更新 Windy 地圖視角
+            const coords = TAIWAN_COUNTIES[selectedCounty];
+            if (coords) {
+                const lat = coords[0];
+                const lon = coords[1];
+                const iframe = document.getElementById('windy-iframe');
+                iframe.src = `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=10&overlay=wind&product=ecmwf&level=surface&lat=${lat}&lon=${lon}`;
+            }
+
+            // 更新右側面板資料
+            const countyData = weatherRecords.filter(r => r.county === selectedCounty);
+            renderChart(countyData);
+            renderCards(countyData);
+        }
+
+        function renderChart(countyData) {
+            const ctx = document.getElementById('tempChart').getContext('2d');
+            if (myChart) myChart.destroy();
+
+            const labels = countyData.map(d => d.timeLabel);
+            const maxTData = countyData.map(d => d.maxT);
+            const minTData = countyData.map(d => d.minT);
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: '最高溫',
+                            data: maxTData,
+                            borderColor: '#BCA3A3',
+                            backgroundColor: '#BCA3A3',
+                            tension: 0.4,
+                            borderWidth: 3,
+                            pointRadius: 0,
+                            pointHoverRadius: 6,
+                            fill: false
+                        },
+                        {
+                            label: '最低溫',
+                            data: minTData,
+                            borderColor: '#7B9095',
+                            backgroundColor: '#7B9095',
+                            tension: 0.4,
+                            borderWidth: 3,
+                            pointRadius: 0,
+                            pointHoverRadius: 6,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                font: { family: "'Noto Serif TC', serif", size: 13 },
+                                color: '#555',
+                                usePointStyle: true,
+                                boxWidth: 8
+                            }
+                        },
+                        tooltip: {
+                            titleFont: { family: "'Inter', sans-serif", size: 13 },
+                            bodyFont: { family: "'Inter', sans-serif", size: 13 },
+                            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+                            titleColor: '#2C2C2C',
+                            bodyColor: '#555',
+                            borderColor: 'rgba(0,0,0,0.05)',
+                            borderWidth: 1,
+                            padding: 10
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false, drawBorder: false },
+                            ticks: {
+                                font: { family: "'Inter', sans-serif", size: 11 },
+                                color: '#8C8C8C',
+                                maxRotation: 45,
+                                minRotation: 45
+                            }
+                        },
+                        y: {
+                            grid: { display: false, drawBorder: false },
+                            ticks: {
+                                font: { family: "'Inter', sans-serif", size: 11 },
+                                color: '#8C8C8C',
+                                callback: function(value) { return value + '°'; }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderCards(countyData) {
+            const container = document.getElementById('cardsContainer');
+            container.innerHTML = '';
+
+            countyData.forEach(row => {
+                const desc = getPoeticDesc(row.wx);
+                const card = document.createElement('div');
+                card.className = 'weather-card';
+                card.innerHTML = `
+                    <div class="card-left">
+                        <span class="card-time">${row.timeLabel}</span>
+                        <span class="card-wx">${row.wx}</span>
+                        <span class="card-desc">${desc}</span>
+                    </div>
+                    <div class="card-right">
+                        <span class="card-temp">${row.minT}° - ${row.maxT}°</span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>

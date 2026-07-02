@@ -1,0 +1,5 @@
+.env
+__pycache__/
+*.pyc
+weather.db
+.DS_Store
